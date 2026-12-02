@@ -3,6 +3,27 @@
 本文件记录 `wist-metrics` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.23.0] - 2026-12-02
+
+### 新增（注册项：主机磁盘 IOPS / 互联网流量 / 文件系统身份）
+
+- `system_disk_read_iops` / `system_disk_write_iops`（`host.disk.{read,write}_iops`）：
+  `gauge_f64`，单位 `1/s`，label `device`。采集端按固定 **60s** 窗口从
+  `system_disk_{reads,writes}_total` 派生的便利值；累计量仍是权威源（查询层可用 `rate()`
+  重算），属于规范 §4.1 的固定窗口例外（与 `system_cpu_usage_ratio` 同类）。
+- `system_network_internet_receive_bytes_total` /
+  `system_network_internet_transmit_bytes_total`（`host.net.internet_{receive,transmit}_bytes`）：
+  `counter_i64`，单位 `By`，label `device`（**被观测网卡**，不是主机全部网卡）。
+  与流采集的 `FlowScope::Internet` 同口径（任意一端是公网；L3 字节，∑ `skb->len`）。
+- `system_filesystem_info`（`host.filesystem.info`）：`gauge_i64`，单位 `1`，
+  label `mountpoint`,`fstype`,`device`,`disk_kind`；值恒为 1，回答「这个挂载点是哪块盘、
+  什么介质」。容量 / inode 测量序列**不带**新 label，读取时按 `mountpoint` 关联。
+
+### 新增（label 词汇）
+
+- `label::DISK_KIND`：值域 `ssd` / `hdd` / `unknown`（只判旋转介质，判不出写 `unknown`）；
+  label 闭集 **19 → 20**。
+
 ## [0.22.1] - 2026-11-30
 
 ### 变更
