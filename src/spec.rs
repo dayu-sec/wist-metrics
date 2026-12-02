@@ -4,8 +4,8 @@
 //! 新增一个指标 = 加一行，不改采集与规范化逻辑。
 //!
 //! 规范要点（由本模块的测试固化）：
-//! - 名字全小写、下划线分隔，单位用后缀承载（`_bytes` / `_seconds` / `_ratio`）；
-//! - 单位闭集 `By` / `s` / `1`；计数器名以 `_total` 结尾；
+//! - 名字全小写、下划线分隔，单位用后缀承载（`_bytes` / `_seconds` / `_ratio` / `_iops`）；
+//! - 单位闭集 `By` / `s` / `1` / `1/s`；计数器名以 `_total` 结尾；
 //! - 域由 `collection_kind` 决定，进名字首段，不再用 label 重复；
 //! - label 白名单由 `const_labels` / `dynamic_labels` 声明。
 
@@ -18,7 +18,7 @@ pub struct MetricSpec {
     pub fact_key: &'static str,
     /// 规范化后的指标名（snake_case，单位后缀在后）。
     pub name: &'static str,
-    /// 单位：`By` / `s` / `1`。
+    /// 单位：`By` / `s` / `1` / `1/s`（每秒操作数）。
     pub unit: &'static str,
     /// 值类型：`gauge_i64` / `gauge_f64` / `counter_i64` / `counter_f64`。
     pub value_type: &'static str,
@@ -285,6 +285,29 @@ pub const METRIC_SPECS: &[MetricSpec] = &[
         const_labels: NO_CONST,
         dynamic_labels: &["device"],
         semconv_ref: "system.disk.io_time",
+    },
+    // 每秒操作数（IOPS）：采集端按固定 60s 窗口从上面的 `reads` / `writes` 累计计数派生。
+    // 累计量仍是权威源（查询层可用 `rate()` 重算）；这两条只是给不写 PromQL 的调用方的便利值，
+    // 与 `system_cpu_usage_ratio` 同一例外（规范 §4.1）。
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.disk.read_iops",
+        name: "system_disk_read_iops",
+        unit: "1/s",
+        value_type: "gauge_f64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.disk.operations",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.disk.write_iops",
+        name: "system_disk_write_iops",
+        unit: "1/s",
+        value_type: "gauge_f64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.disk.operations",
     },
     // ---- 主机：逐挂载点文件系统 ----
     MetricSpec {
@@ -882,7 +905,7 @@ mod tests {
         "pg_metrics",
         "doris_metrics",
     ];
-    const UNITS: &[&str] = &["By", "s", "1"];
+    const UNITS: &[&str] = &["By", "s", "1", "1/s"];
     const VALUE_TYPES: &[&str] = &["gauge_i64", "gauge_f64", "counter_i64", "counter_f64"];
 
     fn is_valid_name(name: &str) -> bool {
@@ -998,6 +1021,10 @@ mod tests {
                     "unit s requires `_seconds` suffix: {name}"
                 ),
                 "1" => {}
+                "1/s" => assert!(
+                    name.ends_with("_iops"),
+                    "unit 1/s requires `_iops` suffix: {name}"
+                ),
                 other => panic!("unknown unit `{other}` in {spec:?}"),
             }
         }
@@ -1389,6 +1416,27 @@ mod tests {
         );
     }
 
+    /// IOPS 是**逐设备的速率 gauge**：必须有 `device` 维度（否则多盘叠成一条），
+    /// 且不得带 `disk_role` 常量 label（同一个盘会同时属于角色汇总和逐盘视图，拆开会重复计数）。
+    #[test]
+    fn disk_iops_metrics_are_per_device_speed_gauges() {
+        for (fact_key, name) in [
+            ("host.disk.read_iops", "system_disk_read_iops"),
+            ("host.disk.write_iops", "system_disk_write_iops"),
+        ] {
+            let spec = find_metric_spec("host_metrics", fact_key).expect("iops spec");
+            assert_eq!(spec.name, name);
+            assert_eq!(spec.unit, "1/s");
+            assert_eq!(spec.value_type, "gauge_f64");
+            assert_eq!(spec.dynamic_labels, &["device"]);
+            assert!(
+                spec.const_labels.is_empty(),
+                "{name} 不得带常量 label（会与 per-device 序列重复）"
+            );
+            assert_eq!(spec.semconv_ref, "system.disk.operations");
+        }
+    }
+
     #[test]
     fn ratio_metrics_are_dimensionless_ratio_suffix() {
         for spec in METRIC_SPECS {
@@ -1574,6 +1622,20 @@ mod tests {
                 "system_disk_io_time_seconds_total",
                 "s",
                 "counter_f64",
+            ),
+            (
+                "host_metrics",
+                "host.disk.read_iops",
+                "system_disk_read_iops",
+                "1/s",
+                "gauge_f64",
+            ),
+            (
+                "host_metrics",
+                "host.disk.write_iops",
+                "system_disk_write_iops",
+                "1/s",
+                "gauge_f64",
             ),
             (
                 "host_metrics",
