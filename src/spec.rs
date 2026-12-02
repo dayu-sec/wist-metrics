@@ -360,6 +360,29 @@ pub const METRIC_SPECS: &[MetricSpec] = &[
         dynamic_labels: &["mountpoint", "fstype"],
         semconv_ref: "",
     },
+    // ---- 主机：互联网出入流量（eBPF 流采集的窗口累计） ----
+    // 只含「一端是公网」的流量（`FlowScope::Internet`）；数据源是 60s 流窗口的 `bytes`
+    // （Σ `skb->len`，L3、不含 L2）。流采集没运行 / 还没有 settled 窗口时没有序列。
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.internet_receive_bytes",
+        name: "system_network_internet_receive_bytes_total",
+        unit: "By",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.io",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.internet_transmit_bytes",
+        name: "system_network_internet_transmit_bytes_total",
+        unit: "By",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.io",
+    },
     // ---- 进程 ----
     MetricSpec {
         collection_kind: "process_metrics",
@@ -1437,6 +1460,31 @@ mod tests {
         }
     }
 
+    /// 互联网流量是**逐网卡的累计计数器**：`By` / `counter_i64` / `device`。
+    /// 名字必须带 `internet` —— 口径是「一端公网」的流量，不是整机网卡总量，
+    /// 用 `system_network_*` 裸名会让读者对不上流采集的范围。
+    #[test]
+    fn internet_traffic_is_counted_per_device() {
+        for (fact_key, name) in [
+            (
+                "host.net.internet_receive_bytes",
+                "system_network_internet_receive_bytes_total",
+            ),
+            (
+                "host.net.internet_transmit_bytes",
+                "system_network_internet_transmit_bytes_total",
+            ),
+        ] {
+            let spec = find_metric_spec("host_metrics", fact_key).expect("internet traffic spec");
+            assert_eq!(spec.name, name);
+            assert_eq!(spec.unit, "By");
+            assert_eq!(spec.value_type, "counter_i64");
+            assert_eq!(spec.dynamic_labels, &["device"]);
+            assert!(spec.const_labels.is_empty());
+            assert_eq!(spec.semconv_ref, "system.network.io");
+        }
+    }
+
     #[test]
     fn ratio_metrics_are_dimensionless_ratio_suffix() {
         for spec in METRIC_SPECS {
@@ -1671,6 +1719,20 @@ mod tests {
                 "system_filesystem_inodes_free",
                 "1",
                 "gauge_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.internet_receive_bytes",
+                "system_network_internet_receive_bytes_total",
+                "By",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.internet_transmit_bytes",
+                "system_network_internet_transmit_bytes_total",
+                "By",
+                "counter_i64",
             ),
             (
                 "process_metrics",
