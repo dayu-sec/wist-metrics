@@ -360,6 +360,20 @@ pub const METRIC_SPECS: &[MetricSpec] = &[
         dynamic_labels: &["mountpoint", "fstype"],
         semconv_ref: "",
     },
+    // ---- 主机：文件系统身份（info 指标） ----
+    // 一个挂载点一条 1 值序列，回答「这块盘是什么」：设备、文件系统类型、介质类型。
+    // 容量 / inode 等测量序列**不重复**这些维度（规范 §10.1 磁盘条目：`device` 只承载 I/O）。
+    // 这些属性不常变，用 info 指标承载，避免给每条容量序列加 label 断历史。
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.filesystem.info",
+        name: "system_filesystem_info",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["mountpoint", "fstype", "device", "disk_kind"],
+        semconv_ref: "",
+    },
     // ---- 主机：互联网出入流量（eBPF 流采集的窗口累计） ----
     // 只含「一端是公网」的流量（`FlowScope::Internet`）；数据源是 60s 流窗口的 `bytes`
     // （Σ `skb->len`，L3、不含 L2）。流采集没运行 / 还没有 settled 窗口时没有序列。
@@ -1396,6 +1410,7 @@ mod tests {
                             | "device"
                             | "mountpoint"
                             | "fstype"
+                            | "disk_kind"
                             | "state"
                             | "group"
                             | "topic"
@@ -1483,6 +1498,21 @@ mod tests {
             assert!(spec.const_labels.is_empty());
             assert_eq!(spec.semconv_ref, "system.network.io");
         }
+    }
+
+    /// 文件系统身份是**一条 1 值 info 序列**：携带设备与介质类型，但**不得**混进
+    /// 容量 / inode 测量序列（否则给它们加 label 会断历史，还会与 I/O 的 `device` 维度重复）。
+    #[test]
+    fn filesystem_info_carries_device_and_media_type() {
+        let spec = find_metric_spec("host_metrics", "host.filesystem.info").expect("spec");
+        assert_eq!(spec.name, "system_filesystem_info");
+        assert_eq!(spec.unit, "1");
+        assert_eq!(spec.value_type, "gauge_i64");
+        assert!(spec.const_labels.is_empty());
+        assert_eq!(
+            spec.dynamic_labels,
+            &["mountpoint", "fstype", "device", "disk_kind"]
+        );
     }
 
     #[test]
@@ -1717,6 +1747,13 @@ mod tests {
                 "host_metrics",
                 "host.filesystem.inodes_free",
                 "system_filesystem_inodes_free",
+                "1",
+                "gauge_i64",
+            ),
+            (
+                "host_metrics",
+                "host.filesystem.info",
+                "system_filesystem_info",
                 "1",
                 "gauge_i64",
             ),

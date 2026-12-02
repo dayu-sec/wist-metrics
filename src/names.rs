@@ -65,6 +65,10 @@ pub mod label {
     pub const FSTYPE: &str = "fstype";
     /// 设备名（磁盘 / 网卡等）。
     pub const DEVICE: &str = "device";
+    /// 磁盘介质类型（`system_filesystem_info`）：`ssd` / `hdd` / `unknown`。
+    ///
+    /// 值域是闭集：只看**旋转介质**（rotational），不把 bus 类型（nvme/sata）当介质。
+    pub const DISK_KIND: &str = "disk_kind";
     /// 逻辑核编号。
     pub const CPU: &str = "cpu";
     /// CPU 时间口径（`user` / `system` / `idle` …）。
@@ -111,6 +115,7 @@ pub mod label {
         MOUNTPOINT,
         FSTYPE,
         DEVICE,
+        DISK_KIND,
         CPU,
         MODE,
         STATE,
@@ -293,7 +298,7 @@ mod tests {
     }
 
     /// label 键同理：数据面 WPL/OML 按这些键取维度，改名 = 那个维度静默丢失。
-    /// 一条断言同时钉住**全部 19 个键的值与顺序**（表是从常量拼的，所以也覆盖了常量）。
+    /// 一条断言同时钉住**全部 20 个键的值与顺序**（表是从常量拼的，所以也覆盖了常量）。
     #[test]
     fn label_keys_keep_their_wire_strings() {
         assert_eq!(
@@ -305,6 +310,7 @@ mod tests {
                 "mountpoint",
                 "fstype",
                 "device",
+                "disk_kind",
                 "cpu",
                 "mode",
                 "state",
