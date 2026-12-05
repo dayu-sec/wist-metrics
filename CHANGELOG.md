@@ -3,6 +3,23 @@
 本文件记录 `wist-metrics` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.24.0] - 2026-12-05
+
+### 新增（数据库 P1 指标 spec）
+
+把之前的「连通性 / 容量」子集补成能看诊断信号的 P1（这里只注册 spec，采集端在 `wist-agentd`）：
+
+- **PostgreSQL**：客户端连接数按状态拆分（`pg_connections_client{state}`）、阻塞会话数 /
+  最长阻塞查询时长、长事务与「事务中空闲」时长、按等待类型的会话数、checkpoint 请求与
+  写回 buffer 数、WAL 字节与 buffer 满次数、按 `op × backend` 的 IO 字节、临时文件数、
+  死元组 TopN（`{table}`，`schema.rel`）、事务 ID 年龄、复制槽保留字节 / 非活跃槽数、
+  归档失败次数。
+- **MySQL**：线程创建数、磁盘临时表、InnoDB 行锁等待次数与总时长、InnoDB 读行数、
+  打开文件 / 表数、最长事务时长、阻塞事务数。
+- **Doris**：数据用量（`DataUsedCapacity` 缺失回落 `DataUsed`）、使用率 / 单盘最高使用率、
+  BE 内存与上限、CPU 核数、运行中查询数。
+- 新增 label 键：`wait_type` / `op` / `backend` / `table` / `slot`（闭集，随 spec 校验）。
+
 ## [0.23.0] - 2026-12-02
 
 ### 新增（注册项：主机磁盘 IOPS / 互联网流量 / 文件系统身份）
