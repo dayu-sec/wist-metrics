@@ -92,6 +92,20 @@ pub mod label {
     ///
     /// 一台 FE 管多个 BE，容量与 tablet 必须按 BE 拆开才能看出「哪台在扛不住」。
     pub const BE: &str = "be";
+    /// 等待事件大类（`Lock` / `IO` / `LWLock` / `Client` …）。
+    ///
+    /// 只到 `wait_event_type` 这一层；开到 `wait_event` 全量会让 label 基数失控。
+    pub const WAIT_TYPE: &str = "wait_type";
+    /// IO 操作类型（`read` / `write` / `extend` / `evict`）。
+    pub const OP: &str = "op";
+    /// 发起 IO 的进程类型（`client backend` / `checkpointer` / `bgwriter` …）。
+    pub const BACKEND: &str = "backend";
+    /// 表名（TopN 死元组 / autovacuum 落后）。
+    ///
+    /// 只对 TopN 打 label：一个库几千张表，全量会让序列基数爆炸。
+    pub const TABLE: &str = "table";
+    /// 复制槽名（`pg_replication_slot_retained_bytes`）。
+    pub const SLOT: &str = "slot";
     /// 系统主机名（OTel `host.name`）。只出现在 `system_host_info` 上，不进测量序列的身份。
     pub const HOST_NAME: &str = "host_name";
     /// 主机主 IP（OTel `host.ip`）：非回环 IPv4，按接口名排序取第一条。
@@ -124,6 +138,11 @@ pub mod label {
         GROUP,
         TOPIC,
         BE,
+        WAIT_TYPE,
+        OP,
+        BACKEND,
+        TABLE,
+        SLOT,
         HOST_NAME,
         HOST_IP,
         OS,
@@ -298,7 +317,7 @@ mod tests {
     }
 
     /// label 键同理：数据面 WPL/OML 按这些键取维度，改名 = 那个维度静默丢失。
-    /// 一条断言同时钉住**全部 20 个键的值与顺序**（表是从常量拼的，所以也覆盖了常量）。
+    /// 一条断言同时钉住**全部 25 个键的值与顺序**（表是从常量拼的，所以也覆盖了常量）。
     #[test]
     fn label_keys_keep_their_wire_strings() {
         assert_eq!(
@@ -319,6 +338,11 @@ mod tests {
                 "group",
                 "topic",
                 "be",
+                "wait_type",
+                "op",
+                "backend",
+                "table",
+                "slot",
                 "host_name",
                 "host_ip",
                 "os",

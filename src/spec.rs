@@ -739,6 +739,102 @@ pub const METRIC_SPECS: &[MetricSpec] = &[
         dynamic_labels: NO_LABELS,
         semconv_ref: "",
     },
+    // ---- MySQL P1：连接 churn / 锁 / 临时表 / 长事务 ----
+    // 全部来自 `SHOW GLOBAL STATUS` 与 `information_schema`，不依赖 performance_schema
+    // 的采集开关（读不到时只丢对应指标）。
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        fact_key: "mysql.threads.created.total",
+        name: "mysql_threads_created_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        fact_key: "mysql.tmp.disk_tables.total",
+        name: "mysql_tmp_disk_tables_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        fact_key: "mysql.innodb.row_lock_waits.total",
+        name: "mysql_innodb_row_lock_waits_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        // `Innodb_row_lock_time` 是毫秒，采集侧换算成秒。
+        fact_key: "mysql.innodb.row_lock_time_seconds.total",
+        name: "mysql_innodb_row_lock_time_seconds_total",
+        unit: "s",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        fact_key: "mysql.innodb.rows_read.total",
+        name: "mysql_innodb_rows_read_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        fact_key: "mysql.open.files",
+        name: "mysql_open_files",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        fact_key: "mysql.open.tables",
+        name: "mysql_open_tables",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        // `information_schema.innodb_trx`：最久事务已经跑了多少秒。
+        fact_key: "mysql.xact.longest_seconds",
+        name: "mysql_xact_longest_seconds",
+        unit: "s",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "mysql_metrics",
+        // `performance_schema.data_lock_waits`（8.0）/ `innodb_lock_waits`（5.7）的行数。
+        fact_key: "mysql.locks.blocked_sessions",
+        name: "mysql_locks_blocked_sessions",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
     // ---- PostgreSQL（SQL 探针，不依赖 exporter）----
     // 目标身份走 `instance`（`postgres:<host>:<port>` 或容器名），不带动态 label。
     // 读数只来自 pg_stat_activity / pg_stat_database / pg_settings / 恢复状态函数。
@@ -875,6 +971,191 @@ pub const METRIC_SPECS: &[MetricSpec] = &[
         dynamic_labels: NO_LABELS,
         semconv_ref: "",
     },
+    // ---- PostgreSQL P1：连接 / 阻塞 / 检查点 / WAL / IO / 腐化 ----
+    // 全部来自 `pg_stat_*`，不依赖任何扩展；读不到的组只丢对应指标并记 warning。
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // 只数 client backend：`pg_stat_activity` 里还有 checkpointer / bgwriter 等
+        // 后台进程，混进去会让「连接打满」的判断失真。
+        fact_key: "pg.connections.client",
+        name: "pg_connections_client",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["state"],
+        semconv_ref: "db.client.connections.usage",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        fact_key: "pg.locks.blocked_sessions",
+        name: "pg_locks_blocked_sessions",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // 从 `query_start` 起算：是「被阻塞查询的总时长」，不是纯锁等待时长
+        // （PG 没有 wait 开始的直接时间戳，别把名字写成 max_wait 误导看板）。
+        fact_key: "pg.locks.max_blocked_query_seconds",
+        name: "pg_locks_max_blocked_query_seconds",
+        unit: "s",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        fact_key: "pg.xact.longest_seconds",
+        name: "pg_xact_longest_seconds",
+        unit: "s",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // 处于 `idle in transaction` 的最久时长：拿着事务不提交，最容易堵住 vacuum。
+        fact_key: "pg.xact.idle_in_transaction_seconds",
+        name: "pg_xact_idle_in_transaction_seconds",
+        unit: "s",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // 只到 `wait_event_type`；`wait_event` 全量基数不可控。
+        fact_key: "pg.wait.sessions",
+        name: "pg_wait_sessions",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["wait_type"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        fact_key: "pg.checkpoint.requested.total",
+        name: "pg_checkpoint_requested_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // 后端进程自己刷脏页的次数：涨得快说明共享缓冲不够、checkpoint 追不上。
+        fact_key: "pg.checkpoint.buffers_backend.total",
+        name: "pg_checkpoint_buffers_backend_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        fact_key: "pg.wal.bytes.total",
+        name: "pg_wal_bytes_total",
+        unit: "By",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // WAL buffer 被写满的次数：非 0 且在涨，说明 `wal_buffers` 或提交批次有问题。
+        fact_key: "pg.wal.buffers_full.total",
+        name: "pg_wal_buffers_full_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // PG16 `pg_stat_io`：按进程类型拆读/写/extend/evict，定位是谁在打盘。
+        fact_key: "pg.io.bytes.total",
+        name: "pg_io_bytes_total",
+        unit: "By",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["op", "backend"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // 临时文件**个数**比总字节更敏感：大量小排序落盘会被字节总量稀释。
+        fact_key: "pg.temp.files.total",
+        name: "pg_temp_files_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // 只对 TopN 表打 `table` label，避免高基数。
+        fact_key: "pg.dead_tuples",
+        name: "pg_dead_tuples",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["table"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // `age(datfrozenxid)`：事务 ID 回卷风险。
+        fact_key: "pg.xid.age",
+        name: "pg_xid_age",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        // 槽保留的 WAL 字节：inactive 槽长期不消费会把磁盘撑爆。
+        fact_key: "pg.replication.slot_retained_bytes",
+        name: "pg_replication_slot_retained_bytes",
+        unit: "By",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["slot"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        fact_key: "pg.replication.slots_inactive",
+        name: "pg_replication_slots_inactive",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "pg_metrics",
+        fact_key: "pg.archive.failed.total",
+        name: "pg_archive_failed_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: NO_LABELS,
+        semconv_ref: "",
+    },
     // ---- Doris（SQL 探针：连 FE 的 MySQL 协议口，读 BE 视图）----
     // P0 只做 BE 存活 / 容量 / tablet（§12.1-7），不依赖审计日志。
     // BE 用 `be` label 区分：一台 FE 管多个 BE，容量必须按机器拆开。
@@ -912,6 +1193,78 @@ pub const METRIC_SPECS: &[MetricSpec] = &[
         collection_kind: "doris_metrics",
         fact_key: "doris.be.tablets",
         name: "doris_be_tablets",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["be"],
+        semconv_ref: "",
+    },
+    // ---- Doris P1：磁盘/内存/CPU/在跑查询（同一份 SHOW BACKENDS）----
+    MetricSpec {
+        collection_kind: "doris_metrics",
+        fact_key: "doris.be.data_used_bytes",
+        name: "doris_be_data_used_bytes",
+        unit: "By",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["be"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "doris_metrics",
+        // `UsedPct`（`23.4 %`）→ 0..1。
+        fact_key: "doris.be.used_ratio",
+        name: "doris_be_used_ratio",
+        unit: "1",
+        value_type: "gauge_f64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["be"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "doris_metrics",
+        fact_key: "doris.be.max_disk_used_ratio",
+        name: "doris_be_max_disk_used_ratio",
+        unit: "1",
+        value_type: "gauge_f64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["be"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "doris_metrics",
+        fact_key: "doris.be.mem_used_bytes",
+        name: "doris_be_mem_used_bytes",
+        unit: "By",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["be"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "doris_metrics",
+        fact_key: "doris.be.mem_limit_bytes",
+        name: "doris_be_mem_limit_bytes",
+        unit: "By",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["be"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "doris_metrics",
+        fact_key: "doris.be.cpu_cores",
+        name: "doris_be_cpu_cores",
+        unit: "1",
+        value_type: "gauge_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["be"],
+        semconv_ref: "",
+    },
+    MetricSpec {
+        collection_kind: "doris_metrics",
+        fact_key: "doris.be.running_queries",
+        name: "doris_be_running_queries",
         unit: "1",
         value_type: "gauge_i64",
         const_labels: NO_CONST,
@@ -1415,6 +1768,11 @@ mod tests {
                             | "group"
                             | "topic"
                             | "be"
+                            | "wait_type"
+                            | "op"
+                            | "backend"
+                            | "table"
+                            | "slot"
                             | "host_name"
                             | "host_ip"
                             | "os"
