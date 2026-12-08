@@ -28,7 +28,11 @@ pub struct MetricsCollectionOutcome {
     pub attempted_targets: usize,
     pub succeeded_targets: usize,
     pub failed_targets: usize,
-    /// 超出采样上限、本批次未采集的目标数（不得静默丢弃）。
+    /// 本批「没采到、也不归入成功或失败」的目标数（不得静默丢弃）。
+    ///
+    /// 目前只有一个来源：**探针停摆**（连续多轮没有新结果，状态退回待定）。
+    /// 容器域的采样上限**不记** dropped —— 它靠轮次轮转覆盖全部目标，
+    /// 「这一轮没轮到」不等于「丢了这个目标」。
     #[serde(default)]
     pub dropped_targets: usize,
     pub last_error: Option<String>,
