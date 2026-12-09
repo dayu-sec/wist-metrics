@@ -3,6 +3,31 @@
 本文件记录 `wist-metrics` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.24.1] - 2026-12-09
+
+### 新增（agent 自观测：丢数据量化 + 待发队列 / 重发口径）
+
+**「丢了多少」与「只是还没发」分开计。** FLOW 帧改成有界待发队列 + 重发之后，
+账必须分四份记，否则分不清「丢了」与「还在路上」：
+
+- `agent_uplink_dropped_samples_total`：指标帧失败时没送出去的采样条数。
+- `agent_flow_records_collected_total`（counter）：采集量，**重发不入账** —— 送达率的分母。
+- `agent_flow_records_sent_total`（counter）：送达量，含重发成功。
+- `agent_flow_pending_records` / `agent_flow_pending_bytes` / `agent_flow_pending_oldest_age_seconds`
+  （gauge）：在途队列的深度、占用、最老一条的年龄。
+- `agent_flow_uplink_retried_records_total`（counter）：重发救回的量（只用于观测，不进采集量）。
+- `agent_flow_uplink_dropped_records_total`：**最终丢弃**的总和（三个丢因之和），
+  不再包含「只是暂时没发出去」的记录。丢因拆开：
+  `agent_flow_overflow_dropped_records_total`（队列满丢最旧）、
+  `agent_flow_expired_dropped_records_total`（超过存活时间 / 主动放弃）、
+  `agent_flow_unretryable_dropped_records_total`（写了一半，重发会重复计数）。
+- `agent_flow_kernel_dropped_packets_total`：内核侧丢弃的包数（BPF `drops`：噪声/不支持协议/聚合表更新失败）。
+- 计数器都是 `counter_i64`、0 也发；gauge 也是 0 也发（否则排空后页面会停在最后非零值）。
+  全部加入 `names::agent::ALL_SELF_METRICS`；与「中断轮次」`agent_uplink_metrics_failed_total` 分工：
+  前者回答「丢了多少」，后者回答「断了几次」。
+
+不变量：`collected == sent + pending + dropped`。
+
 ## [0.24.0] - 2026-12-05
 
 ### 新增（数据库 P1 指标 spec）

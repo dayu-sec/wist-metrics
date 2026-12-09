@@ -30,6 +30,50 @@ pub mod agent {
     pub const DISCOVERY_POLICY_VERSION: &str = "agent_discovery_policy_version";
     /// 指标帧上送失败的累计次数（`counter`，进程生命周期内）。
     pub const UPLINK_METRICS_FAILED_TOTAL: &str = "agent_uplink_metrics_failed_total";
+    /// 指标帧上送失败时**没送出去的采样条数**累计（`counter`，进程生命周期内）。
+    ///
+    /// 与 [`UPLINK_METRICS_FAILED_TOTAL`] 的分工：那条按「中断轮次」计，回答「断了几次」；
+    /// 这条按「丢了多少条采样」计，回答「缺了多少数据」。两者不能互相替代。
+    pub const UPLINK_DROPPED_SAMPLES_TOTAL: &str = "agent_uplink_dropped_samples_total";
+    /// 流记录**最终丢弃**的条数累计（`counter`，进程生命周期内）。
+    ///
+    /// 「最终」是关键：上送失败但还留在待发队列里的记录**不计**，只有重试耗尽 /
+    /// 队列溢出 / 过期 / 写了一半而无法重发时才加。用
+    /// [`FLOW_RECORDS_COLLECTED_TOTAL`] 减去它才是真正缺掉的数据。
+    pub const FLOW_UPLINK_DROPPED_RECORDS_TOTAL: &str = "agent_flow_uplink_dropped_records_total";
+    /// 内核侧丢弃的包数累计（`counter`，进程生命周期内；BPF `drops`：噪声地址 / 不支持协议 / 聚合表更新失败）。
+    pub const FLOW_KERNEL_DROPPED_PACKETS_TOTAL: &str = "agent_flow_kernel_dropped_packets_total";
+    /// 采集到的流记录条数累计（`counter`）：从 BPF 聚合表 flush 出来、取号成功的记录。
+    ///
+    /// 它只增一次，**重发不入账** —— 送达率的分母，也是
+    /// `collected == sent + pending + dropped` 这条等式的左边。
+    pub const FLOW_RECORDS_COLLECTED_TOTAL: &str = "agent_flow_records_collected_total";
+    /// 送达的流记录条数累计（`counter`）：整帧写出成功的条数，含**重发成功**的。
+    pub const FLOW_RECORDS_SENT_TOTAL: &str = "agent_flow_records_sent_total";
+    /// 待发队列里的记录条数（`gauge`）：此刻还在等上送的记录。
+    ///
+    /// 必须是状态量而不是计数：一条记录可以在队列里待很多拍，按拍累加会把 1 条记成 N 条。
+    pub const FLOW_PENDING_RECORDS: &str = "agent_flow_pending_records";
+    /// 待发队列占用的字节数（`gauge`）：判断会不会撞上本机队列上限。
+    pub const FLOW_PENDING_BYTES: &str = "agent_flow_pending_bytes";
+    /// 待发队列里最老一条的年龄（`s`，`gauge`）：它逼近下游回看窗口时，重发已经没有意义。
+    ///
+    /// 这是唯一能**提前**报警的信号：`dropped` 涨的时候数据已经丢了。
+    pub const FLOW_PENDING_OLDEST_AGE_SECONDS: &str = "agent_flow_pending_oldest_age_seconds";
+    /// 重发**成功**的记录条数累计（`counter`）：回答「重发机制救回了多少」。
+    ///
+    /// 不进 [`FLOW_RECORDS_COLLECTED_TOTAL`]：救回的不是新采到的数据。
+    pub const FLOW_UPLINK_RETRIED_RECORDS_TOTAL: &str = "agent_flow_uplink_retried_records_total";
+    /// 因待发队列达到上限而丢弃**最旧**记录的条数累计（`counter`）。
+    pub const FLOW_OVERFLOW_DROPPED_RECORDS_TOTAL: &str =
+        "agent_flow_overflow_dropped_records_total";
+    /// 因超过存活时间（或采集/上送已停而主动放弃）丢弃的记录条数累计（`counter`）。
+    pub const FLOW_EXPIRED_DROPPED_RECORDS_TOTAL: &str = "agent_flow_expired_dropped_records_total";
+    /// 因**无法安全重发**而丢弃的记录条数累计（`counter`）：写了一半 / 编码或取号失败。
+    ///
+    /// 这些记录可能已经部分到达下游，重发会让 `COUNT(*)` 重复计数，所以只能丢。
+    pub const FLOW_UNRETRYABLE_DROPPED_RECORDS_TOTAL: &str =
+        "agent_flow_unretryable_dropped_records_total";
     /// 采集记账：每批按 `target_kind × outcome` 报目标数（含因上限丢弃的）。
     pub const COLLECT_TARGETS: &str = "agent_collect_targets";
 
@@ -47,6 +91,18 @@ pub mod agent {
         ADMIN_LATENCY_SECONDS,
         DISCOVERY_POLICY_VERSION,
         UPLINK_METRICS_FAILED_TOTAL,
+        UPLINK_DROPPED_SAMPLES_TOTAL,
+        FLOW_UPLINK_DROPPED_RECORDS_TOTAL,
+        FLOW_KERNEL_DROPPED_PACKETS_TOTAL,
+        FLOW_RECORDS_COLLECTED_TOTAL,
+        FLOW_RECORDS_SENT_TOTAL,
+        FLOW_PENDING_RECORDS,
+        FLOW_PENDING_BYTES,
+        FLOW_PENDING_OLDEST_AGE_SECONDS,
+        FLOW_UPLINK_RETRIED_RECORDS_TOTAL,
+        FLOW_OVERFLOW_DROPPED_RECORDS_TOTAL,
+        FLOW_EXPIRED_DROPPED_RECORDS_TOTAL,
+        FLOW_UNRETRYABLE_DROPPED_RECORDS_TOTAL,
         COLLECT_TARGETS,
     ];
 }
@@ -299,6 +355,18 @@ mod tests {
                 "agent_admin_latency_seconds",
                 "agent_discovery_policy_version",
                 "agent_uplink_metrics_failed_total",
+                "agent_uplink_dropped_samples_total",
+                "agent_flow_uplink_dropped_records_total",
+                "agent_flow_kernel_dropped_packets_total",
+                "agent_flow_records_collected_total",
+                "agent_flow_records_sent_total",
+                "agent_flow_pending_records",
+                "agent_flow_pending_bytes",
+                "agent_flow_pending_oldest_age_seconds",
+                "agent_flow_uplink_retried_records_total",
+                "agent_flow_overflow_dropped_records_total",
+                "agent_flow_expired_dropped_records_total",
+                "agent_flow_unretryable_dropped_records_total",
                 "agent_collect_targets",
             ]
             .as_slice()
