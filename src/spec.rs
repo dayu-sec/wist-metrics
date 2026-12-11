@@ -397,6 +397,30 @@ pub const METRIC_SPECS: &[MetricSpec] = &[
         dynamic_labels: &["device"],
         semconv_ref: "system.network.io",
     },
+    // ---- 主机：指定网卡的全流量（`InterfaceFlow` / `FlowScope::Full`） ----
+    // 与 `internet_*` **同一份窗口字节、不同口径**：这一族不做地址过滤（东西向也算），
+    // 同一张卡两面都授权时两族各计一次 —— 两条序列**绝不能相加**。
+    // 名字必须带 `interface`：裸 `system_network_*` 会让人以为它是整机网卡总量。
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.interface_receive_bytes",
+        name: "system_network_interface_receive_bytes_total",
+        unit: "By",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.io",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.interface_transmit_bytes",
+        name: "system_network_interface_transmit_bytes_total",
+        unit: "By",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.io",
+    },
     // ---- 进程 ----
     MetricSpec {
         collection_kind: "process_metrics",
@@ -1858,6 +1882,33 @@ mod tests {
         }
     }
 
+    /// 指定网卡的全流量与互联网流量**同一形状、不同口径**：`By` / `counter_i64` / `device`。
+    ///
+    /// 这一族必须存在：采集端（`wist-agentd`）两个面都产出 fact，注册表缺一条
+    /// 就会被 `push_metric_sample` **静默丢弃**（`find_metric_spec` 返回 `None` 直接 return），
+    /// 现场表现为「流记录有、指标一条没有」（2026-12-11 现场）。
+    #[test]
+    fn interface_traffic_is_counted_per_device() {
+        for (fact_key, name) in [
+            (
+                "host.net.interface_receive_bytes",
+                "system_network_interface_receive_bytes_total",
+            ),
+            (
+                "host.net.interface_transmit_bytes",
+                "system_network_interface_transmit_bytes_total",
+            ),
+        ] {
+            let spec = find_metric_spec("host_metrics", fact_key).expect("interface traffic spec");
+            assert_eq!(spec.name, name);
+            assert_eq!(spec.unit, "By");
+            assert_eq!(spec.value_type, "counter_i64");
+            assert_eq!(spec.dynamic_labels, &["device"]);
+            assert!(spec.const_labels.is_empty());
+            assert_eq!(spec.semconv_ref, "system.network.io");
+        }
+    }
+
     /// 文件系统身份是**一条 1 值 info 序列**：携带设备与介质类型，但**不得**混进
     /// 容量 / inode 测量序列（否则给它们加 label 会断历史，还会与 I/O 的 `device` 维度重复）。
     #[test]
@@ -2126,6 +2177,20 @@ mod tests {
                 "host_metrics",
                 "host.net.internet_transmit_bytes",
                 "system_network_internet_transmit_bytes_total",
+                "By",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.interface_receive_bytes",
+                "system_network_interface_receive_bytes_total",
+                "By",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.interface_transmit_bytes",
+                "system_network_interface_transmit_bytes_total",
                 "By",
                 "counter_i64",
             ),

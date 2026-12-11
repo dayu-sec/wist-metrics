@@ -3,6 +3,26 @@
 本文件记录 `wist-metrics` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.24.2] - 2026-12-11
+
+### 修复（指定网卡的全流量指标没有注册 → 被静默丢弃）
+
+`host.net.interface_{receive,transmit}_bytes` 在采集端（`wist-agentd` 的
+`collect_internet_traffic_facts`）一直有产出，但注册表里只有 `host.net.internet_*`。
+`push_metric_sample` 找不到 spec 就直接 `return`，于是这两个 fact **一条样本都不发**，
+现场表现为「`wist.nic_flow/v1` 记录正常上送、VictoriaMetrics 里一条
+`system_network_interface_*` 序列都没有」（2026-12-11 现场确认）。
+
+新增两条 spec（形状与 `internet_*` 完全一致，口径不同）：
+
+- `system_network_interface_receive_bytes_total`（`host.net.interface_receive_bytes`）：
+  `By` / `counter_i64` / `device`；
+- `system_network_interface_transmit_bytes_total`（`host.net.interface_transmit_bytes`）：
+  `By` / `counter_i64` / `device`。
+
+口径：这一族**不做地址过滤**（东西向也算），同一张卡两个面都授权时两族各计一次，
+**不得相加**。补 `interface_traffic_is_counted_per_device` 钉住形状。
+
 ## [0.24.1] - 2026-12-09
 
 ### 新增（agent 自观测：丢数据量化 + 待发队列 / 重发口径）
