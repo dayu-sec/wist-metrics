@@ -3,6 +3,17 @@
 本文件记录 `wist-metrics` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.25.0] - 2026-12-13
+
+### 变更
+
+- 依赖 `wist-contracts` 0.17 → **0.18**：契约新增办公终端三面
+  （`session` / `autostart` / `device`），本 crate 的指标注册表随之抬版。
+
+### 兼容性
+
+- 破坏性（0.x 次版本）：下游必须同时抬 `wist-contracts` 0.18 与本 crate。
+
 ## [0.24.2] - 2026-12-11
 
 ### 修复（指定网卡的全流量指标没有注册 → 被静默丢弃）
