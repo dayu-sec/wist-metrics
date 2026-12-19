@@ -3,6 +3,16 @@
 本文件记录 `wist-metrics` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.28.0] - 2026-12-19
+
+### 变更
+
+- 依赖 `wist-contracts` 0.20 → **0.21**（采集正交化契约与闭集校验）。
+
+### 兼容性
+
+- 仅依赖基线抬版；消费方需与本仓共同使用 `wist-contracts` 0.21。
+
 ## [0.27.0] - 2026-12-18
 
 ### 变更
