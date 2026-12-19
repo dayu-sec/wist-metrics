@@ -7,7 +7,36 @@
 use serde::{Deserialize, Serialize};
 use wist_contracts::discovery::StringKeyValue;
 
+use crate::spec::collection_kind;
 use crate::target::MetricsTargetViewEntry;
+
+/// [`MetricsCollectionOutcome::status`] 的闭集。
+pub mod outcome_status {
+    pub const IDLE: &str = "idle";
+    pub const PENDING: &str = "pending";
+    pub const SUCCEEDED: &str = "succeeded";
+    pub const PARTIAL: &str = "partial";
+    pub const FAILED: &str = "failed";
+
+    pub const ALL: &[&str] = &[IDLE, PENDING, SUCCEEDED, PARTIAL, FAILED];
+
+    pub fn is_valid(value: &str) -> bool {
+        ALL.contains(&value.trim())
+    }
+}
+
+/// [`MetricsCollectionTargetSample::status`] 的闭集。
+pub mod target_status {
+    pub const SUCCEEDED: &str = "succeeded";
+    pub const FAILED: &str = "failed";
+    pub const PENDING: &str = "pending";
+
+    pub const ALL: &[&str] = &[SUCCEEDED, FAILED, PENDING];
+
+    pub fn is_valid(value: &str) -> bool {
+        ALL.contains(&value.trim())
+    }
+}
 
 /// 一类指标采集的抽象（编译期注册 provider）。
 pub trait MetricProvider {
@@ -45,6 +74,30 @@ pub struct MetricsCollectionOutcome {
     pub sample_targets: Vec<MetricsCollectionTargetSample>,
 }
 
+impl MetricsCollectionOutcome {
+    /// 校验采集域与结果状态的闭集值。
+    pub fn validate(&self) -> Result<(), String> {
+        if !collection_kind::is_valid(&self.collection_kind) {
+            return Err(format!(
+                "MetricsCollectionOutcome.collection_kind {:?} 不在闭集 {:?}",
+                self.collection_kind,
+                collection_kind::ALL
+            ));
+        }
+        if !outcome_status::is_valid(&self.status) {
+            return Err(format!(
+                "MetricsCollectionOutcome.status {:?} 不在闭集 {:?}",
+                self.status,
+                outcome_status::ALL
+            ));
+        }
+        for target in &self.sample_targets {
+            target.validate()?;
+        }
+        Ok(())
+    }
+}
+
 /// 单个采集目标的采集结果（含该目标产出的 runtime fact）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ::jumo_derive::Jumo)]
 #[serde(deny_unknown_fields)]
@@ -62,6 +115,26 @@ pub struct MetricsCollectionTargetSample {
     /// 带标签的采集事实：同一个 fact key 的多个实例（如不同挂载点）用 `labels` 区分。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labeled_facts: Vec<MetricsLabeledFact>,
+}
+
+impl MetricsCollectionTargetSample {
+    /// 校验目标身份与状态闭集。
+    pub fn validate(&self) -> Result<(), String> {
+        if self.candidate_id.trim().is_empty() {
+            return Err("MetricsCollectionTargetSample.candidate_id 不能为空".to_string());
+        }
+        if self.target_ref.trim().is_empty() {
+            return Err("MetricsCollectionTargetSample.target_ref 不能为空".to_string());
+        }
+        if !target_status::is_valid(&self.status) {
+            return Err(format!(
+                "MetricsCollectionTargetSample.status {:?} 不在闭集 {:?}",
+                self.status,
+                target_status::ALL
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// 带标签的采集事实。
@@ -341,6 +414,31 @@ mod tests {
             "unexpected": true,
         });
         assert!(serde_json::from_value::<MetricsCollectionTargetSample>(value).is_err());
+    }
+
+    #[test]
+    fn outcome_and_target_validate_their_closed_sets() {
+        let outcome = full_outcome();
+        assert!(outcome.validate().is_ok());
+
+        let mut bad = outcome.clone();
+        bad.collection_kind = "bogus_metrics".to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = outcome.clone();
+        bad.status = "bogus".to_string();
+        assert!(bad.validate().is_err());
+
+        let target = full_sample_target();
+        assert!(target.validate().is_ok());
+        let mut bad = target.clone();
+        bad.status = "bogus".to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = target.clone();
+        bad.candidate_id.clear();
+        assert!(bad.validate().is_err());
+        let mut bad = target;
+        bad.target_ref.clear();
+        assert!(bad.validate().is_err());
     }
 
     #[test]

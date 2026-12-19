@@ -3,6 +3,21 @@
 本文件记录 `wist-metrics` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.29.0] - 2026-12-19
+
+### 新增
+
+- **采集域与结果状态闭集**：`spec::collection_kind`（7 个指标域及 `target_kind()` 映射）、
+  `provider::outcome_status` 与 `provider::target_status`，供采集端与消费端共用，
+  避免字符串拼写漂移导致样本静默丢失。
+- `MetricsTargetViewEntry` / `MetricsCollectionOutcome` / `MetricsCollectionTargetSample`
+  增加 `validate()`，校验采集域与状态闭集。
+
+### 变更
+
+- `names::label::TARGET_KIND` 文档覆盖 `kafka` / `mysql` / `pg` / `doris`；
+  采集记账可覆盖全部指标域。
+
 ## [0.28.0] - 2026-12-19
 
 ### 变更

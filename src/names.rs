@@ -131,7 +131,10 @@ pub mod label {
     pub const MODE: &str = "mode";
     /// 对象状态（进程 / 容器）。
     pub const STATE: &str = "state";
-    /// 采集目标类型（`host` / `process` / `container`）。
+    /// 采集目标类型（`host` / `process` / `container` / `kafka` / `mysql` / `pg` / `doris`）。
+    ///
+    /// 与 `spec::collection_kind::target_kind` 同源：七个指标采集域各自有去向，
+    /// 不再丢弃外部数据库 / Kafka 的采集记账。
     pub const TARGET_KIND: &str = "target_kind";
     /// 采集结果（`succeeded` / `failed` / `dropped`）。
     pub const OUTCOME: &str = "outcome";

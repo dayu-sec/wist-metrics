@@ -9,10 +9,55 @@
 //! - 域由 `collection_kind` 决定，进名字首段，不再用 label 重复；
 //! - label 白名单由 `const_labels` / `dynamic_labels` 声明。
 
+/// 指标采集域的闭集（`MetricSpec.collection_kind` / `MetricsCollectionOutcome.collection_kind` 的取值）。
+///
+/// 这是指标侧的唯一真源：注册表、provider 输出、agentd 消费方都从这里取常量，
+/// 不再各自写字符串字面量（否则拼写漂移只会静默丢样本）。
+pub mod collection_kind {
+    pub const HOST_METRICS: &str = "host_metrics";
+    pub const PROCESS_METRICS: &str = "process_metrics";
+    pub const CONTAINER_METRICS: &str = "container_metrics";
+    pub const KAFKA_BROKER_METRICS: &str = "kafka_broker_metrics";
+    pub const MYSQL_METRICS: &str = "mysql_metrics";
+    pub const PG_METRICS: &str = "pg_metrics";
+    pub const DORIS_METRICS: &str = "doris_metrics";
+
+    pub const ALL: &[&str] = &[
+        HOST_METRICS,
+        PROCESS_METRICS,
+        CONTAINER_METRICS,
+        KAFKA_BROKER_METRICS,
+        MYSQL_METRICS,
+        PG_METRICS,
+        DORIS_METRICS,
+    ];
+
+    pub fn is_valid(value: &str) -> bool {
+        ALL.contains(&value.trim())
+    }
+
+    /// 采集域到 `agent_collect_targets` 的 `target_kind` label 值。
+    ///
+    /// 七个域都要有去向：以前只映射 host/process/container，其余域被静默跳过，
+    /// 外部数据库 / Kafka 采集在采集记账指标里看不见。
+    pub fn target_kind(value: &str) -> Option<&'static str> {
+        Some(match value.trim() {
+            HOST_METRICS => "host",
+            PROCESS_METRICS => "process",
+            CONTAINER_METRICS => "container",
+            KAFKA_BROKER_METRICS => "kafka",
+            MYSQL_METRICS => "mysql",
+            PG_METRICS => "pg",
+            DORIS_METRICS => "doris",
+            _ => return None,
+        })
+    }
+}
+
 /// 一个指标的声明：某个采集域的某个 runtime fact 规范化成什么指标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MetricSpec {
-    /// 采集域（`host_metrics` / `process_metrics` / `container_metrics` / `kafka_broker_metrics`）。
+    /// 采集域（见 [`collection_kind`]：主机 / 进程 / 容器 / Kafka / MySQL / PG / Doris）。
     pub collection_kind: &'static str,
     /// 采集侧 runtime fact 键（必须单位中立，值已是 `unit` 单位）。
     pub fact_key: &'static str,
@@ -1308,17 +1353,8 @@ pub fn find_metric_spec(collection_kind: &str, fact_key: &str) -> Option<&'stati
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use super::collection_kind;
     use super::{METRIC_SPECS, find_metric_spec};
-
-    const COLLECTION_KINDS: &[&str] = &[
-        "host_metrics",
-        "process_metrics",
-        "container_metrics",
-        "kafka_broker_metrics",
-        "mysql_metrics",
-        "pg_metrics",
-        "doris_metrics",
-    ];
     const UNITS: &[&str] = &["By", "s", "1", "1/s"];
     const VALUE_TYPES: &[&str] = &["gauge_i64", "gauge_f64", "counter_i64", "counter_f64"];
 
@@ -1479,11 +1515,26 @@ mod tests {
     fn collection_kinds_are_from_closed_set() {
         for spec in METRIC_SPECS {
             assert!(
-                COLLECTION_KINDS.contains(&spec.collection_kind),
+                collection_kind::is_valid(spec.collection_kind),
                 "bad collection kind `{}`",
                 spec.collection_kind
             );
         }
+    }
+
+    #[test]
+    fn collection_kind_closed_set_is_unique_and_maps_every_domain_to_target_kind() {
+        let mut seen = BTreeSet::new();
+        for kind in collection_kind::ALL {
+            assert!(seen.insert(*kind), "duplicate collection kind `{kind}`");
+            assert!(collection_kind::is_valid(kind), "{kind}");
+            assert!(
+                collection_kind::target_kind(kind).is_some(),
+                "{kind} 缺少 target_kind 映射"
+            );
+        }
+        assert!(!collection_kind::is_valid("bogus"));
+        assert!(collection_kind::target_kind("bogus").is_none());
     }
 
     #[test]

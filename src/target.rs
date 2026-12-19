@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use wist_contracts::discovery::StringKeyValue;
 
+use crate::spec::collection_kind;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MetricsTargetViewEntry {
@@ -12,6 +14,27 @@ pub struct MetricsTargetViewEntry {
     pub resource_ref: String,
     #[serde(default)]
     pub execution_hints: Vec<StringKeyValue>,
+}
+
+impl MetricsTargetViewEntry {
+    /// 校验身份与采集域。反序列化仍允许旧/宽松形状（空串）以便兼容旧视图文件，
+    /// 消费前用本方法把关，避免未知域静默丢样本。
+    pub fn validate(&self) -> Result<(), String> {
+        if self.candidate_id.trim().is_empty() {
+            return Err("MetricsTargetViewEntry.candidate_id 不能为空".to_string());
+        }
+        if !collection_kind::is_valid(&self.collection_kind) {
+            return Err(format!(
+                "MetricsTargetViewEntry.collection_kind {:?} 不在闭集 {:?}",
+                self.collection_kind,
+                collection_kind::ALL
+            ));
+        }
+        if self.target_ref.trim().is_empty() {
+            return Err("MetricsTargetViewEntry.target_ref 不能为空".to_string());
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -66,7 +89,7 @@ mod tests {
 
     #[test]
     fn entry_accepts_empty_string_fields() {
-        // 本层不做内容校验，空串只是普通取值。
+        // 反序列化层只做形状解码；是否可用由 `validate()` 在消费前判定。
         let value = json!({
             "candidate_id": "",
             "collection_kind": "",
@@ -78,6 +101,24 @@ mod tests {
             serde_json::from_value(value).expect("deserialize entry");
         assert!(entry.candidate_id.is_empty());
         assert!(entry.execution_hints.is_empty());
+    }
+
+    #[test]
+    fn entry_validate_accepts_documented_kinds_and_rejects_unknown_or_missing_identity() {
+        assert!(full_entry().validate().is_ok());
+
+        let mut bad = full_entry();
+        bad.collection_kind = "bogus_metrics".to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = full_entry();
+        bad.collection_kind.clear();
+        assert!(bad.validate().is_err());
+        let mut bad = full_entry();
+        bad.candidate_id = " ".to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = full_entry();
+        bad.target_ref.clear();
+        assert!(bad.validate().is_err());
     }
 
     #[test]
