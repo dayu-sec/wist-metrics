@@ -1,6 +1,6 @@
 [package]
 name = "wist-metrics"
-version = "0.32.0" #@gxl:set(version)
+version = "0.33.0" #@gxl:set(version)
 edition = "2024"
 license = "Apache-2.0"
 authors = ["wist Dev Team"]
@@ -32,4 +32,3 @@ serde_json = "1.0"
 # 2026-11-30：contracts **0.17.0 已发布**，metrics 0.22.1 本身也发版完成，patch 切回 registry
 # 并保持注释（留着会让 CI 报 `patch location ... does not contain packages`，siblings 在 CI 上不存在）。
 # wist-contracts = { path = "../wist-contracts" }
-

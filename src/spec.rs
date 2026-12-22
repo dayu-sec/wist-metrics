@@ -466,6 +466,90 @@ pub const METRIC_SPECS: &[MetricSpec] = &[
         dynamic_labels: &["device"],
         semconv_ref: "system.network.io",
     },
+    // ---- 主机：网卡硬件累计计数（Windows NIC counters） ----
+    // 与上面的流面字节**不是同一口径**：这里是 `GetIfTable2` / `MIB_IF_ROW2` 的
+    // 自开机累计值，不是 eBPF 的 60s 流窗口，也不做公网/东西向过滤。
+    // 单独用 `nic_*` 命名，避免把接口计数器混进 `internet_*` 或流采样的 `interface_*`。
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.nic.receive_bytes",
+        name: "system_network_nic_receive_bytes_total",
+        unit: "By",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.io",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.nic.transmit_bytes",
+        name: "system_network_nic_transmit_bytes_total",
+        unit: "By",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.io",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.nic.receive_packets",
+        name: "system_network_nic_receive_packets_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.packets",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.nic.transmit_packets",
+        name: "system_network_nic_transmit_packets_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.packets",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.nic.receive_errors",
+        name: "system_network_nic_receive_errors_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.errors",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.nic.transmit_errors",
+        name: "system_network_nic_transmit_errors_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.errors",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.nic.receive_discards",
+        name: "system_network_nic_receive_discards_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.dropped",
+    },
+    MetricSpec {
+        collection_kind: "host_metrics",
+        fact_key: "host.net.nic.transmit_discards",
+        name: "system_network_nic_transmit_discards_total",
+        unit: "1",
+        value_type: "counter_i64",
+        const_labels: NO_CONST,
+        dynamic_labels: &["device"],
+        semconv_ref: "system.network.dropped",
+    },
     // ---- 进程 ----
     MetricSpec {
         collection_kind: "process_metrics",
@@ -1960,6 +2044,68 @@ mod tests {
         }
     }
 
+    #[test]
+    fn nic_counters_are_cumulative_per_device_and_not_flow_bytes() {
+        for (fact_key, name, unit, semconv_ref) in [
+            (
+                "host.net.nic.receive_bytes",
+                "system_network_nic_receive_bytes_total",
+                "By",
+                "system.network.io",
+            ),
+            (
+                "host.net.nic.transmit_bytes",
+                "system_network_nic_transmit_bytes_total",
+                "By",
+                "system.network.io",
+            ),
+            (
+                "host.net.nic.receive_packets",
+                "system_network_nic_receive_packets_total",
+                "1",
+                "system.network.packets",
+            ),
+            (
+                "host.net.nic.transmit_packets",
+                "system_network_nic_transmit_packets_total",
+                "1",
+                "system.network.packets",
+            ),
+            (
+                "host.net.nic.receive_errors",
+                "system_network_nic_receive_errors_total",
+                "1",
+                "system.network.errors",
+            ),
+            (
+                "host.net.nic.transmit_errors",
+                "system_network_nic_transmit_errors_total",
+                "1",
+                "system.network.errors",
+            ),
+            (
+                "host.net.nic.receive_discards",
+                "system_network_nic_receive_discards_total",
+                "1",
+                "system.network.dropped",
+            ),
+            (
+                "host.net.nic.transmit_discards",
+                "system_network_nic_transmit_discards_total",
+                "1",
+                "system.network.dropped",
+            ),
+        ] {
+            let spec = find_metric_spec("host_metrics", fact_key).expect("NIC counter spec");
+            assert_eq!(spec.name, name);
+            assert_eq!(spec.unit, unit);
+            assert_eq!(spec.value_type, "counter_i64");
+            assert_eq!(spec.dynamic_labels, &["device"]);
+            assert!(spec.const_labels.is_empty());
+            assert_eq!(spec.semconv_ref, semconv_ref);
+        }
+    }
+
     /// 文件系统身份是**一条 1 值 info 序列**：携带设备与介质类型，但**不得**混进
     /// 容量 / inode 测量序列（否则给它们加 label 会断历史，还会与 I/O 的 `device` 维度重复）。
     #[test]
@@ -2243,6 +2389,62 @@ mod tests {
                 "host.net.interface_transmit_bytes",
                 "system_network_interface_transmit_bytes_total",
                 "By",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.nic.receive_bytes",
+                "system_network_nic_receive_bytes_total",
+                "By",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.nic.transmit_bytes",
+                "system_network_nic_transmit_bytes_total",
+                "By",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.nic.receive_packets",
+                "system_network_nic_receive_packets_total",
+                "1",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.nic.transmit_packets",
+                "system_network_nic_transmit_packets_total",
+                "1",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.nic.receive_errors",
+                "system_network_nic_receive_errors_total",
+                "1",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.nic.transmit_errors",
+                "system_network_nic_transmit_errors_total",
+                "1",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.nic.receive_discards",
+                "system_network_nic_receive_discards_total",
+                "1",
+                "counter_i64",
+            ),
+            (
+                "host_metrics",
+                "host.net.nic.transmit_discards",
+                "system_network_nic_transmit_discards_total",
+                "1",
                 "counter_i64",
             ),
             (

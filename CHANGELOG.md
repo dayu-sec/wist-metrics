@@ -3,6 +3,21 @@
 本文件记录 `wist-metrics` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.33.0] - 2026-12-22
+
+### 新增
+
+- Windows 网卡累计计数器事实/指标：`host.net.nic.*` →
+  `system_network_nic_{receive,transmit}_{bytes,packets,errors,discards}_total`，
+  单位分别为 `By` / `1`，按 `device`（接口 GUID，无法取得时名称）拆序列。
+  这是 `GetIfTable2` 的 NIC 累计值，明确区别于 eBPF 的 `internet_*` / `interface_*`
+  流窗口字节口径；不注册新键会导致 Windows 计数被静默丢弃。
+
+### 兼容性
+
+- 仅新增 spec/指标，不改变已有指标名称、单位或 label 语义；消费方升级到 0.33
+  后可接收新的 NIC 计数事实。
+
 ## [0.32.0] - 2026-12-20
 
 ### 变更
